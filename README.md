@@ -45,10 +45,10 @@ I'm a student in Rolle, Switzerland, and the founder of <a href="https://www.stu
 <table>
   <tr>
     <td width="50%" align="center" valign="top"><a href="https://scribe.study"><img src="./assets/screens/scribe.jpg" alt="Scribe: picking up a study session" width="100%" /></a><br/><sub><b>Scribe</b>: picking up a study session</sub></td>
-    <td width="50%" align="center" valign="top"><a href="https://github.com/alanshen27/foundry"><img src="./assets/screens/foundry.jpg" alt="Foundry: firmware, 3D model and circuit for a button box" width="100%" /></a><br/><sub><b>Foundry</b>: firmware, 3D model and circuit for a button box</sub></td>
+    <td width="50%" align="center" valign="top"><a href="https://github.com/alanshen27/foundry"><img src="./assets/screens/foundry.jpg" alt="Foundry: circuit and firmware simulator for an environmental monitor" width="100%" /></a><br/><sub><b>Foundry</b>: circuit and firmware simulator for an environmental monitor</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top"><a href="https://www.studious.sh"><img src="./assets/screens/studious.jpg" alt="Studious: the teacher dashboard" width="100%" /></a><br/><sub><b>Studious</b>: the teacher dashboard</sub></td>
+    <td width="50%" align="center" valign="top"><a href="https://www.studious.sh"><img src="./assets/screens/studious.jpg" alt="Studious: the classes overview" width="100%" /></a><br/><sub><b>Studious</b>: the classes overview</sub></td>
     <td width="50%" align="center" valign="top"><a href="https://github.com/alanshen27/responder"><img src="./assets/screens/responder.jpg" alt="Responder: a gas leak call on the map" width="100%" /></a><br/><sub><b>Responder</b>: a gas leak call on the map</sub></td>
   </tr>
   <tr>
