@@ -1,0 +1,48 @@
+{
+  "name": "undercrank",
+  "productName": "Undercrank",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Films your webcam and screen while you work, then turns the session into a ten second timelapse.",
+  "author": "Alan Shen",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/unit.test.js",
+    "test:e2e": "node test/e2e.js",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "me.alanshen.undercrank",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Undercrank films you working to make your timelapse. Footage stays on this computer."
+      }
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    }
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "mediabunny": "^1.66.8"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}
