@@ -7,8 +7,15 @@ import path from 'node:path';
 import { createStore } from './store.js';
 
 const PAUSE_SHORTCUT = 'CommandOrControl+Shift+P';
-const FULL = { width: 1080, height: 800 };
-const MINI = { width: 320, height: 112 };
+const MAC = process.platform === 'darwin';
+const FULL = { width: 1120, height: 740 };
+const MINI = { width: 320, height: 124 };
+
+const overlay = () => ({
+  color: '#00000000',
+  symbolColor: nativeTheme.shouldUseDarkColors ? '#9C9CA3' : '#6B6B71',
+  height: 44,
+});
 
 let win;
 let recording = false;
@@ -23,9 +30,12 @@ function createWindow() {
     ...FULL,
     minWidth: 860,
     minHeight: 640,
-    title: 'Undercrank',
+    title: 'Hush',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#161618' : '#F7F7F8',
     autoHideMenuBar: true,
+    // The app draws its own title bar and keeps the system's window buttons.
+    titleBarStyle: 'hidden',
+    ...(MAC ? { trafficLightPosition: { x: 16, y: 16 } } : { titleBarOverlay: overlay() }),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       // The recorder lives in this window and must keep time when covered.
@@ -53,8 +63,10 @@ function setRecording(on) {
     fullBounds = win.getBounds();
     const area = screen.getDisplayMatching(fullBounds).workArea;
     win.setContentProtection(true); // keeps the timer out of the screen recording
+    if (MAC) win.setWindowButtonVisibility(false);
+    else win.setTitleBarOverlay({ ...overlay(), height: 30 });
     win.setMinimumSize(240, 100);
-    win.setContentSize(MINI.width, MINI.height); // the title bar comes on top of this
+    win.setContentSize(MINI.width, MINI.height);
     win.setPosition(area.x + area.width - win.getBounds().width - 16, area.y + 16);
     win.setAlwaysOnTop(true, 'floating');
     globalShortcut.register(PAUSE_SHORTCUT, () => win.webContents.send('pause-toggle'));
@@ -63,10 +75,12 @@ function setRecording(on) {
     sleepBlocker = null;
     globalShortcut.unregister(PAUSE_SHORTCUT);
     if (win.isDestroyed()) return;
+    if (MAC) win.setWindowButtonVisibility(true);
+    else win.setTitleBarOverlay(overlay());
     win.setAlwaysOnTop(false);
     win.setContentProtection(false);
     win.setBounds(fullBounds ?? FULL);
-    win.setMinimumSize(860, 640);
+    win.setMinimumSize(860, 560);
   }
 }
 
@@ -82,7 +96,7 @@ function registerIpc(store) {
   handle('recording:set', (on) => setRecording(Boolean(on)));
 
   handle('camera:allow', () =>
-    process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true);
+    MAC ? systemPreferences.askForMediaAccess('camera') : true);
 
   handle('screens:list', async () => {
     const sources = await desktopCapturer.getSources({
@@ -93,7 +107,7 @@ function registerIpc(store) {
   });
 
   handle('screens:blocked', () =>
-    process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted');
+    MAC && systemPreferences.getMediaAccessStatus('screen') !== 'granted');
 
   handle('screens:settings', () =>
     shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
@@ -119,6 +133,11 @@ app.whenReady().then(() => {
 
   registerIpc(createStore(path.join(app.getPath('userData'), 'sessions')));
   createWindow();
+  if (!MAC) {
+    nativeTheme.on('updated', () => {
+      if (!win.isDestroyed()) win.setTitleBarOverlay({ ...overlay(), height: recording ? 30 : 44 });
+    });
+  }
 
   const send = (channel) => () => {
     if (!win.isDestroyed()) win.webContents.send(channel);

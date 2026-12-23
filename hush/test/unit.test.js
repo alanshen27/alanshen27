@@ -58,7 +58,7 @@ test('stats count the streak through yesterday when today is empty', () => {
 });
 
 test('store round-trips and refuses paths outside its folder', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'undercrank-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'hush-'));
   const store = createStore(root);
   const id = crypto.randomUUID();
   await store.save({ id, startedAt: 1, elapsed: 2, frames: [] });

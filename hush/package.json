@@ -1,6 +1,6 @@
 {
-  "name": "undercrank",
-  "productName": "Undercrank",
+  "name": "hush",
+  "productName": "Hush",
   "version": "0.1.0",
   "private": true,
   "description": "Films your webcam and screen while you work, then turns the session into a ten second timelapse.",
@@ -14,7 +14,7 @@
     "dist": "electron-builder"
   },
   "build": {
-    "appId": "me.alanshen.undercrank",
+    "appId": "me.alanshen.hush",
     "files": [
       "src/**/*",
       "package.json"
@@ -25,7 +25,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSCameraUsageDescription": "Undercrank films you working to make your timelapse. Footage stays on this computer."
+        "NSCameraUsageDescription": "Hush films you working to make your timelapse. Footage stays on this computer."
       }
     },
     "win": {

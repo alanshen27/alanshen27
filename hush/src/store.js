@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const ID = /^[0-9a-f-]{36}$/;
-const FILE = /^(\d{1,12}-(cam|screen)|strip)\.jpg$/;
+const FILE = /^(\d{1,12}-(cam|screen)|strip|thumb)\.jpg$/;
 
 export function createStore(root) {
   const dir = (id) => {

@@ -74,15 +74,21 @@ export function compose(ctx, { cam, screen, layout, title, elapsed }) {
   if (elapsed !== undefined) label(ctx, title, elapsed);
 }
 
-/** Plain white type straight on the footage. A soft shadow keeps it readable on pale screens. */
+/** Plain white type straight on the footage. The corner is shaded so it reads on pale screens. */
 function label(ctx, title, elapsed) {
   const { width: w, height: h } = ctx.canvas;
   const u = Math.min(w, h) / 1080;
   const x = 52 * u;
   ctx.save();
+  const shade = ctx.createRadialGradient(0, h, 0, 0, h, 760 * u);
+  shade.addColorStop(0, 'rgba(20, 20, 24, 0.78)');
+  shade.addColorStop(0.45, 'rgba(20, 20, 24, 0.5)');
+  shade.addColorStop(1, 'rgba(20, 20, 24, 0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, h - 760 * u, 760 * u, 760 * u);
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
   ctx.shadowBlur = 22 * u;
   ctx.font = `400 ${32 * u}px Figtree`;
   let text = title;

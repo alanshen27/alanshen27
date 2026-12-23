@@ -1,6 +1,6 @@
 import { dayKey, formatClock, formatDuration, stats } from '../shared/timelapse.js';
 import { compose } from './compose.js';
-import { buildStrip, drawSlice, Player, renderVideo, stripUrl } from './footage.js';
+import { buildStrip, drawSlice, Player, renderVideo, stripUrl, thumbUrl } from './footage.js';
 import { closeVideo, isLive, openCamera, openScreen, Recorder } from './recorder.js';
 
 const { desktop } = window;
@@ -10,7 +10,7 @@ let recorder = null;
 let finishing = false;
 let player = null;
 let reviewing = null;
-let stripUrls = [];
+const thumbs = new Map();
 
 const show = (view) => { document.body.dataset.view = view; };
 
@@ -37,7 +37,7 @@ async function useSource(kind, value) {
     if (kind === 'cam') {
       $('setup-note').textContent = 'The camera didn\'t open. Close other apps using it, or allow camera access in your system settings.';
     } else if (await desktop.screensBlocked()) {
-      $('setup-note').textContent = 'Allow Undercrank to record the screen in System Settings, then reopen the app.';
+      $('setup-note').textContent = 'Allow Hush to record the screen in System Settings, then reopen the app.';
       $('screen-settings').hidden = false;
     } else {
       $('setup-note').textContent = 'That screen or window can\'t be recorded. Choose another one.';
@@ -161,6 +161,7 @@ async function finish() {
     const session = await recorder.finish();
     if (session.frames.length) await buildStrip(session);
     recorder = null;
+    await refreshSidebar();
     openReview(session);
   } catch {
     recorder = null;
@@ -205,48 +206,48 @@ function dayName(time) {
   return new Date(time).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-async function openHome() {
-  player?.stop();
-  player = null;
-  reviewing = null;
-  show('home');
+function markCurrent() {
+  $('new').classList.toggle('current', !reviewing);
+  for (const entry of document.querySelectorAll('.entry')) {
+    entry.classList.toggle('current', entry.dataset.id === reviewing?.id);
+  }
+}
+
+async function refreshSidebar() {
   const sessions = await desktop.listSessions();
   const { today, week, streak } = stats(sessions);
   $('totals').textContent = sessions.length
     ? `${formatDuration(today)} today, ${formatDuration(week)} this week${streak > 1 ? `, ${streak} days in a row` : ''}`
-    : 'Your sessions will show up here. Everything stays on this computer.';
+    : 'Everything stays on this computer.';
 
-  stripUrls.forEach((url) => URL.revokeObjectURL(url));
-  stripUrls = [];
-  const longest = Math.max(...sessions.map((s) => s.elapsed), 1);
   const days = new Map();
   for (const s of sessions) {
     const key = dayKey(s.startedAt);
     if (!days.has(key)) {
-      const row = el('div', 'day');
-      const list = el('div');
-      row.append(el('h2', '', dayName(s.startedAt)), list);
-      days.set(key, { row, list });
+      const day = el('section');
+      day.append(el('h2', '', dayName(s.startedAt)));
+      days.set(key, day);
     }
     const entry = el('button', 'entry');
     entry.type = 'button';
-    const track = el('span');
-    const bar = el('span', 'bar');
-    bar.style.display = 'block';
-    bar.style.width = `${(s.elapsed / longest) * 100}%`;
-    track.append(bar);
-    const text = el('span', 'text');
-    text.append(el('span', 'name', s.title || 'Untitled session'), el('span', 'time', formatDuration(s.elapsed)));
-    entry.append(track, text);
+    entry.dataset.id = s.id;
+    const thumb = el('span', 'thumb');
+    entry.append(thumb, el('span', 'name', s.title || 'Untitled'), el('span', 'time', formatDuration(s.elapsed)));
     entry.addEventListener('click', () => openReview(s));
-    days.get(key).list.append(entry);
-    stripUrl(s).then((url) => {
-      if (!url) return;
-      stripUrls.push(url);
-      bar.style.backgroundImage = `url(${url})`;
-    }).catch(() => {}); // the plain bar still shows the time
+    days.get(key).append(entry);
+    if (!thumbs.has(s.id)) thumbs.set(s.id, thumbUrl(s).catch(() => null)); // a blank tile still works
+    thumbs.get(s.id).then((url) => { if (url) thumb.style.backgroundImage = `url(${url})`; });
   }
-  $('days').replaceChildren(...[...days.values()].map((d) => d.row));
+  $('days').replaceChildren(...days.values());
+  markCurrent();
+}
+
+function openHome() {
+  player?.stop();
+  player = null;
+  reviewing = null;
+  show('home');
+  return refreshSidebar();
 }
 
 /* ---------- Review ---------- */
@@ -264,29 +265,52 @@ function openReview(session) {
   const both = has('cam') && has('screen');
   const hasVideo = session.frames.length > 0;
 
-  $('review-title').textContent = session.title || 'Untitled session';
+  $('review-title').textContent = session.title || 'Untitled';
   $('review-meta').textContent = `${formatDuration(session.elapsed)}, ${new Date(session.startedAt)
     .toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`;
   $('save-note').textContent = '';
   $('look').elements.layout.value = both ? session.layout : has('cam') ? 'cam' : 'screen';
   $('layouts').hidden = !both;
-  $('player').hidden = !hasVideo;
-  $('no-video').hidden = hasVideo;
-  $('shapes').hidden = !hasVideo;
-  $('save-video').hidden = !hasVideo;
-  document.querySelector('.check').hidden = !hasVideo;
+  $('review').classList.toggle('timer-only', !hasVideo);
   resetDelete();
   show('review');
-  if (hasVideo) player = new Player($('player'), session, readLook());
+  markCurrent();
+  if (!hasVideo) return;
+  player = new Player($('player'), session, readLook(), (index, frame) => {
+    $('scrub').value = index;
+    $('at').textContent = formatClock(frame.t);
+  });
+  $('scrub').max = player.plan.frames.length - 1;
+  $('scrub').style.backgroundImage = '';
+  setPlaying(true);
+  stripUrl(session).then((url) => {
+    if (reviewing === session) $('scrub').style.backgroundImage = `url(${url})`;
+  }).catch(() => {}); // the plain track still scrubs
 }
 
-$('look').addEventListener('change', () => { if (player) player.look = readLook(); });
+function setPlaying(playing) {
+  player.playing = playing;
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  $('play').querySelector('use').setAttribute('href', playing ? '#i-pause' : '#i-play');
+}
+$('play').addEventListener('click', () => setPlaying(!player.playing));
+$('scrub').addEventListener('input', (e) => {
+  setPlaying(false);
+  player.seek(Number(e.target.value));
+});
+
+$('look').addEventListener('change', (e) => {
+  if (!player || e.target === $('scrub')) return;
+  player.look = readLook();
+  player.seek(player.index);
+});
 
 $('look').addEventListener('submit', async (e) => {
   e.preventDefault();
   const session = reviewing;
-  const buttons = [$('save-video'), $('delete'), $('back')];
+  const buttons = [$('save-video'), $('delete')];
   buttons.forEach((b) => { b.disabled = true; });
+  $('sidebar').inert = true; // stay on this session until the video is done
   $('save-note').textContent = 'Making your video, 0%';
   try {
     const { bytes, ext } = await renderVideo(session, readLook(), (p) => {
@@ -298,6 +322,7 @@ $('look').addEventListener('submit', async (e) => {
     $('save-note').textContent = `The video wasn't saved. ${err.message}`;
   } finally {
     buttons.forEach((b) => { b.disabled = false; });
+    $('sidebar').inert = false;
   }
 });
 
@@ -314,13 +339,15 @@ $('delete').addEventListener('click', async () => {
   }
   player?.stop();
   await desktop.removeSession(reviewing.id);
+  thumbs.delete(reviewing.id);
   openHome();
 });
 $('delete').addEventListener('blur', resetDelete);
-$('back').addEventListener('click', openHome);
+$('new').addEventListener('click', openHome);
 
 /* ---------- Launch ---------- */
 
+document.body.classList.add(desktop.platform);
 await document.fonts.load('400 20px Figtree');
 await openHome();
 async function restore(kind, refresh) {

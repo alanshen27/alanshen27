@@ -15,7 +15,8 @@ const errors = [];
 
 async function launch(dir, needsScreen = true) {
   const app = await _electron.launch({
-    args: ['.', `--user-data-dir=${dir}/data`, '--use-fake-device-for-media-stream', '--no-sandbox'],
+    args: ['.', `--user-data-dir=${dir}/data`, '--use-fake-device-for-media-stream', '--no-sandbox',
+      ...(process.env.CAMERA ? [`--use-file-for-fake-video-capture=${process.env.CAMERA}`] : [])],
   });
   const page = await app.firstWindow();
   page.setDefaultTimeout(15_000);
@@ -64,6 +65,14 @@ const cases = {
       assert.equal(await page.textContent('#save-note'), 'Video saved.');
       assert.ok((await fs.stat(file)).size > 5000);
     };
+    await page.click('#play');
+    await wait(300);
+    const held = await page.inputValue('#scrub');
+    await wait(500);
+    assert.equal(await page.inputValue('#scrub'), held, 'playback pauses');
+    await page.locator('#scrub').fill('1');
+    await wait(300);
+    assert.equal(await page.inputValue('#scrub'), '1', 'scrubbing holds its place');
     await save('wide');
     await page.click('text=Tall');
     await wait(800);
@@ -120,7 +129,7 @@ const cases = {
 };
 
 const results = await Promise.allSettled(Object.entries(cases).map(async ([name, run]) => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'undercrank-e2e-'));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hush-e2e-'));
   try {
     await run(dir);
     console.log(`ok   ${name}`);

@@ -40,19 +40,31 @@ export function drawSlice(ctx, img, x, width, progress) {
   ctx.drawImage(img, progress * (iw - sw), 0, sw, ih, x, 0, Math.ceil(width) + 1, ctx.canvas.height);
 }
 
-export async function stripUrl(session) {
-  if (!session.frames.length) return null;
-  try {
-    return URL.createObjectURL(await readBlob(session.id, 'strip.jpg'));
-  } catch {
-    await buildStrip(session); // missing after a crash
-    return URL.createObjectURL(await readBlob(session.id, 'strip.jpg'));
-  }
+async function buildThumb(session) {
+  const frame = session.frames[Math.floor(session.frames.length / 2)];
+  const kind = frame.cam ? 'cam' : 'screen';
+  const img = await createImageBitmap(await readBlob(session.id, `${frame.t}-${kind}.jpg`));
+  const canvas = new OffscreenCanvas(144, 96);
+  const scale = Math.max(144 / img.width, 96 / img.height);
+  const [w, h] = [img.width * scale, img.height * scale];
+  canvas.getContext('2d').drawImage(img, (144 - w) / 2, (96 - h) / 2, w, h);
+  img.close();
+  const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  await window.desktop.writeFile(session.id, 'thumb.jpg', new Uint8Array(await blob.arrayBuffer()));
 }
 
+/** Reads a derived image, making it first if it isn't there yet. */
+async function derivedUrl(session, name, build) {
+  if (!session.frames.length) return null;
+  const read = async () => URL.createObjectURL(await readBlob(session.id, name));
+  return read().catch(() => build(session).then(read));
+}
+export const stripUrl = (session) => derivedUrl(session, 'strip.jpg', buildStrip);
+export const thumbUrl = (session) => derivedUrl(session, 'thumb.jpg', buildThumb);
+
 export class Player {
-  constructor(canvas, session, look) {
-    Object.assign(this, { canvas, session, look, index: 0, running: true });
+  constructor(canvas, session, look, onFrame) {
+    Object.assign(this, { canvas, session, look, onFrame, index: 0, running: true, playing: true, dirty: true });
     this.plan = planVideo(session.frames);
     this.run();
   }
@@ -62,16 +74,29 @@ export class Player {
     const ctx = this.canvas.getContext('2d');
     while (this.running) {
       const due = performance.now() + 1000 / fps;
-      const frame = frames[this.index];
-      const images = await loadFrame(this.session.id, frame);
-      if (!this.running) return images.close();
-      const { width, height } = SHAPES[this.look.shape];
-      if (this.canvas.width !== width) Object.assign(this.canvas, { width, height });
-      compose(ctx, { ...images, ...lookFor(this.session, frame, this.look) });
-      images.close();
-      this.index = (this.index + 1) % frames.length;
-      await new Promise((r) => setTimeout(r, Math.max(0, due - performance.now())));
+      if (this.playing || this.dirty) {
+        this.dirty = false;
+        const { index } = this;
+        const images = await loadFrame(this.session.id, frames[index]);
+        if (!this.running) return images.close();
+        const { width, height } = SHAPES[this.look.shape];
+        if (this.canvas.width !== width) Object.assign(this.canvas, { width, height });
+        this.canvas.parentElement.style.setProperty('--ratio', width / height);
+        compose(ctx, { ...images, ...lookFor(this.session, frames[index], this.look) });
+        images.close();
+        // Seeking while this frame loaded wins over moving on.
+        if (this.index === index) {
+          this.onFrame(index, frames[index]);
+          if (this.playing) this.index = (index + 1) % frames.length;
+        }
+      }
+      await new Promise((r) => setTimeout(r, Math.max(4, due - performance.now())));
     }
+  }
+
+  seek(index) {
+    this.index = index;
+    this.dirty = true;
   }
 
   stop() { this.running = false; }
@@ -87,7 +112,7 @@ export async function renderVideo(session, look, onProgress) {
   const { frames, fps } = planVideo(session.frames);
   const { width, height } = SHAPES[look.shape];
   const codec = await getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width, height, bitrate: 10e6 });
-  if (!codec) throw new Error('This computer has no video encoder Undercrank can use');
+  if (!codec) throw new Error('This computer has no video encoder Hush can use');
 
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d');
